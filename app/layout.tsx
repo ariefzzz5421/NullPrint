@@ -1,31 +1,53 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { ReactNode } from "react";
+import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { ThemeProvider } from "next-themes";
 import "./globals.css";
+import Shell from "@/components/Shell";
+import SplashScreen from "@/components/SplashScreen";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const inter = Inter({
   subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-space-grotesk",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "NullPrint — Personal Digital Footprint & Self-OSINT Auditor",
+  title: "NullPrint — Security Reconnaissance & Attack-Surface Analyzer",
   description:
-    "NullPrint membantu kamu mengaudit jejak digital pribadi secara mandiri: cek eksposur data lewat Google Dork, bersihkan tracker dari URL, perkuat privasi akun, dan susun laporan insiden. 100% client-side.",
+    "NullPrint scans domains for exposed attack surface: tech stack, security headers, DNS records and TLS posture — from a built-in terminal.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
-      lang="id"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      lang="en"
+      suppressHydrationWarning
+      className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-full flex flex-col bg-[#050807] text-zinc-200">
-        {children}
+      <body className="bg-paper font-sans text-ink antialiased">
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="dark"
+          enableSystem={false}
+        >
+          <SplashScreen />
+          <Shell>{children}</Shell>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -5,8 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  Bug,
   ClipboardCheck,
-  FileSearch,
   Globe,
   Menu,
   ScanSearch,
@@ -29,14 +29,14 @@ const NAV_GROUPS = [
   },
   {
     label: "OSINT",
-    items: [
-      { href: "/dorking", label: "Dorking", icon: FileSearch },
-      { href: "/osint", label: "OSINT", icon: ScanSearch },
-    ],
+    items: [{ href: "/osint", label: "OSINT", icon: ScanSearch }],
   },
   {
     label: "Intel",
-    items: [{ href: "/advisories", label: "Advisories", icon: ShieldAlert }],
+    items: [
+      { href: "/advisories", label: "Advisories", icon: ShieldAlert },
+      { href: "/cve", label: "CVE", icon: Bug },
+    ],
   },
 ] as const;
 
@@ -46,8 +46,8 @@ function pageTitle(pathname: string): string {
   if (pathname.startsWith("/advisories/")) return "Advisory";
   if (pathname.startsWith("/advisories")) return "Advisories";
   if (pathname.startsWith("/scope")) return "Authorization & Rules of Engagement";
-  if (pathname.startsWith("/dorking")) return "Dorking";
   if (pathname.startsWith("/osint")) return "OSINT Footprint";
+  if (pathname.startsWith("/cve")) return "CVE Intelligence";
   return "NullPrint";
 }
 

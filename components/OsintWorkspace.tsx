@@ -1,19 +1,23 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
 import {
   Activity,
-  ArrowRight,
   Check,
   ChevronDown,
   Copy,
   ExternalLink,
+  FileSearch,
   Loader2,
+  Phone,
   Radar,
 } from "lucide-react";
 import PlatformIcon from "@/components/PlatformIcon";
-import { normalizeUsername } from "@/components/DorkingWorkspace";
+import {
+  DorksPanel,
+  dorksForValue,
+  normalizeUsername,
+} from "@/components/DorkingWorkspace";
 
 type ProfileStatus = "found" | "not_found" | "unknown";
 
@@ -103,7 +107,92 @@ interface ActivityData {
   note: string | null;
 }
 
-const FEED_PLATFORMS = new Set(["GitHub", "Dev.to", "Medium", "YouTube", "Reddit"]);
+
+/* ---------- Indonesian phone numbers: one input, all three standards ---------- */
+
+interface IdPhone {
+  core: string;
+  local: string;
+  intl: string;
+  plus: string;
+}
+
+/** Accepts 08..., 62... or +62... (the input normalizer strips "+", spaces, dashes). */
+export function parseIdPhone(raw: string): IdPhone | null {
+  const digits = raw.replace(/[\s().-]/g, "");
+  const match = digits.match(/^(\+?62|0)(8\d{7,11})$/);
+  if (!match) return null;
+  const core = match[2];
+  return { core, local: `0${core}`, intl: `62${core}`, plus: `+62${core}` };
+}
+
+function CopyMiniButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const [phone, setPhone] = useState<IdPhone | null>(null);
+  async function onCopy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={onCopy}
+      aria-label={`Copy ${text}`}
+      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-card text-muted transition-colors hover:text-ink"
+    >
+      {copied ? <Check size={13} className="text-accent" /> : <Copy size={13} />}
+    </button>
+  );
+}
+
+function PhoneDorkRow({ query }: { query: string }) {
+  return (
+    <li className="flex items-center gap-2 rounded-lg border border-line bg-card px-3 py-2">
+      <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink/90" title={query}>
+        {query}
+      </span>
+      <CopyMiniButton text={query} />
+      <a
+        href={`https://www.google.com/search?q=${encodeURIComponent(query)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Open dork in Google"
+        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-card text-muted transition-colors hover:text-ink"
+      >
+        <ExternalLink size={13} />
+      </a>
+    </li>
+  );
+}
+
+function PhoneDorks({ phone }: { phone: IdPhone }) {
+  const formats = [
+    { label: "Local · 08", value: phone.local },
+    { label: "International · 62", value: phone.intl },
+    { label: "Plus · +62", value: phone.plus },
+  ];
+  return (
+    <div className="flex flex-col gap-5">
+      {formats.map((format) => (
+        <div key={format.value} className="flex flex-col gap-2">
+          <p className="font-mono text-[11px] font-semibold tracking-[0.16em] text-muted uppercase">
+            {format.label} — <span className="text-accent normal-case">{format.value}</span>
+          </p>
+          <ul className="flex flex-col gap-1.5">
+            {dorksForValue(format.value).map((query) => (
+              <PhoneDorkRow key={query} query={query} />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** Deep link to the platform's own activity surface (for platforms with no public feed). */
 function activityUrl(result: PlatformResult): string {
@@ -157,6 +246,7 @@ export default function OsintWorkspace({
   const [results, setResults] = useState<PlatformResult[] | null>(null);
   const [scannedFor, setScannedFor] = useState("");
   const [copied, setCopied] = useState(false);
+  const [phone, setPhone] = useState<IdPhone | null>(null);
   const [activity, setActivity] = useState<
     Record<string, { loading: boolean; open: boolean; data: ActivityData | null }>
   >({});
@@ -172,6 +262,15 @@ export default function OsintWorkspace({
   async function onScan(event: FormEvent) {
     event.preventDefault();
     if (!username || scanning) return;
+    const parsedPhone = parseIdPhone(username);
+    if (parsedPhone) {
+      setPhone(parsedPhone);
+      setResults(null);
+      setError(null);
+      setScannedFor(username);
+      return;
+    }
+    setPhone(null);
     setScanning(true);
     setError(null);
     try {
@@ -259,13 +358,6 @@ export default function OsintWorkspace({
             platforms
           </span>
         </div>
-        <Link
-          href={username ? `/dorking?u=${encodeURIComponent(username)}` : "/dorking"}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-card px-3 text-xs font-medium text-muted transition-colors hover:text-ink"
-        >
-          Open in Dorking
-          <ArrowRight size={14} />
-        </Link>
       </div>
 
       <form onSubmit={onScan} className="flex flex-col gap-3 sm:flex-row">
@@ -278,7 +370,7 @@ export default function OsintWorkspace({
             type="text"
             value={username}
             onChange={(event) => setUsername(normalizeUsername(event.target.value))}
-            placeholder="@username"
+            placeholder="@username / 08…"
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
@@ -299,6 +391,12 @@ export default function OsintWorkspace({
         </button>
       </form>
 
+      {!phone && parseIdPhone(username) && (
+        <p className="-mt-3 font-mono text-xs text-muted">
+          Indonesian number detected — Scan shows all 3 formats (08 / 62 / +62) plus dorks for each.
+        </p>
+      )}
+
       {scanning && (
         <p className="flex items-center gap-2 font-mono text-sm text-muted" role="status">
           <Loader2 size={15} className="shrink-0 animate-spin text-accent" />
@@ -312,9 +410,57 @@ export default function OsintWorkspace({
         </p>
       )}
 
+      {phone && (
+        <section
+          aria-label="Phone number formats"
+          className="flex flex-col gap-3 rounded-xl border border-line bg-card px-4 py-4"
+        >
+          <p className="flex items-center gap-2 font-display text-base font-bold tracking-tight text-ink">
+            <Phone size={16} className="text-accent" />
+            Indonesian number — 3 formats
+          </p>
+          <div className="flex flex-col gap-1.5">
+            {[
+              { label: "Local", value: phone.local },
+              { label: "International", value: phone.intl },
+              { label: "Plus", value: phone.plus },
+            ].map((format) => (
+              <div
+                key={format.label}
+                className="flex items-center gap-3 rounded-lg border border-line bg-paper px-3 py-2"
+              >
+                <span className="w-24 shrink-0 font-mono text-[10px] font-semibold tracking-widest text-muted uppercase">
+                  {format.label}
+                </span>
+                <span className="min-w-0 flex-1 truncate font-mono text-sm text-ink">
+                  {format.value}
+                </span>
+                <CopyMiniButton text={format.value} />
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={`https://wa.me/${phone.intl}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-bold text-[#06231a] transition-opacity hover:opacity-90"
+            >
+              Open in WhatsApp
+              <ExternalLink size={13} />
+            </a>
+            <p className="text-xs text-muted">
+              A number isn&apos;t a username — the platform scan is skipped. Trace it with the
+              formats above and the dorks below.
+            </p>
+          </div>
+        </section>
+      )}
+
       {results && counts && !scanning && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3">
+          <div className="flex flex-col gap-3 rounded-xl border border-line bg-card px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="min-w-0 font-mono text-sm text-muted">
               <span className="font-semibold text-ink">@{scannedFor}</span>
               {" — "}
@@ -332,10 +478,30 @@ export default function OsintWorkspace({
               {copied ? <Check size={14} className="text-accent" /> : <Copy size={14} />}
               {copied ? "Copied" : "Copy results"}
             </button>
+            </div>
+            {counts.found > 0 && (
+              <div className="flex flex-wrap gap-1.5 border-t border-line pt-3">
+                {sortResults(results)
+                  .filter((r) => r.status === "found")
+                  .map((r) => (
+                    <a
+                      key={r.platform}
+                      href={r.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-medium text-positive ring-1 ring-accent/30 transition-opacity hover:opacity-80"
+                    >
+                      <PlatformIcon
+                        name={r.platform}
+                        slug={PLATFORM_SLUGS[r.platform] ?? null}
+                        size={13}
+                      />
+                      {r.platform}
+                    </a>
+                  ))}
+              </div>
+            )}
           </div>
-          <p className="-mt-3 text-xs text-muted">
-            Status is heuristic — some platforms hide or fake missing profiles.
-          </p>
 
           <section
             aria-label="Platform results"
@@ -410,75 +576,77 @@ export default function OsintWorkspace({
                   </div>
                   {result.status === "found" && (
                     <div className="border-t border-line pt-3">
-                      {FEED_PLATFORMS.has(result.platform) ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => toggleActivity(result)}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-ink"
-                            aria-expanded={activity[result.platform]?.open ?? false}
-                          >
-                            <Activity size={14} className="text-accent" />
-                            Latest activity
-                            <ChevronDown
-                              size={14}
-                              className={`transition-transform ${activity[result.platform]?.open ? "rotate-180" : ""}`}
-                            />
-                          </button>
-                          {activity[result.platform]?.loading && (
-                            <p className="mt-2 flex items-center gap-2 font-mono text-xs text-muted" role="status">
-                              <Loader2 size={12} className="animate-spin text-accent" />
-                              Loading activity…
+                      <button
+                        type="button"
+                        onClick={() => toggleActivity(result)}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-ink"
+                        aria-expanded={activity[result.platform]?.open ?? false}
+                      >
+                        <Activity size={14} className="text-accent" />
+                        {activity[result.platform]?.open ? "Hide activity" : "Show activity"}
+                        <ChevronDown
+                          size={14}
+                          className={`transition-transform ${activity[result.platform]?.open ? "rotate-180" : ""}`}
+                        />
+                      </button>
+                      {activity[result.platform]?.loading && (
+                        <p className="mt-2 flex items-center gap-2 font-mono text-xs text-muted" role="status">
+                          <Loader2 size={12} className="animate-spin text-accent" />
+                          Loading activity…
+                        </p>
+                      )}
+                      {activity[result.platform]?.open && activity[result.platform]?.data && (
+                        <div className="mt-3">
+                          {!activity[result.platform]!.data!.supported ? (
+                            <div className="rounded-lg border border-line bg-paper p-3">
+                              <p className="text-xs text-muted">
+                                {activity[result.platform]!.data!.note ??
+                                  `${result.platform} doesn't expose a public activity feed — posts, comments and likes live on the platform itself.`}
+                              </p>
+                              <a
+                                href={activityUrl(result)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-card px-3 text-xs font-medium text-muted transition-colors hover:text-ink"
+                              >
+                                Open activity on {result.platform}
+                                <ExternalLink size={12} />
+                              </a>
+                            </div>
+                          ) : activity[result.platform]!.data!.items.length > 0 ? (
+                            <ul className="relative ml-1 flex flex-col gap-3 border-l border-line pl-4">
+                              {activity[result.platform]!.data!.items.map((item, index) => (
+                                <li key={index} className="relative min-w-0">
+                                  <span className="absolute top-1 -left-5 h-2 w-2 rounded-full bg-accent ring-4 ring-card" />
+                                  {item.url ? (
+                                    <a
+                                      href={item.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="block truncate text-xs text-ink/90 hover:text-accent hover:underline hover:underline-offset-2"
+                                      title={item.text}
+                                    >
+                                      {item.text}
+                                    </a>
+                                  ) : (
+                                    <p className="truncate text-xs text-ink/90" title={item.text}>
+                                      {item.text}
+                                    </p>
+                                  )}
+                                  {item.timeISO && (
+                                    <p className="mt-0.5 font-mono text-[10px] text-muted">
+                                      {timeAgo(item.timeISO)} · {WIB_FORMAT.format(new Date(item.timeISO))} WIB
+                                    </p>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-xs text-muted">
+                              {activity[result.platform]!.data!.note ?? "No recent public activity."}
                             </p>
                           )}
-                          {activity[result.platform]?.open && activity[result.platform]?.data && (
-                            <div className="mt-2.5">
-                              {activity[result.platform]!.data!.items.length > 0 ? (
-                                <ul className="flex flex-col gap-2.5">
-                                  {activity[result.platform]!.data!.items.map((item, index) => (
-                                    <li key={index} className="min-w-0">
-                                      {item.url ? (
-                                        <a
-                                          href={item.url}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="block truncate text-xs text-ink/90 hover:text-accent hover:underline hover:underline-offset-2"
-                                          title={item.text}
-                                        >
-                                          {item.text}
-                                        </a>
-                                      ) : (
-                                        <p className="truncate text-xs text-ink/90" title={item.text}>
-                                          {item.text}
-                                        </p>
-                                      )}
-                                      {item.timeISO && (
-                                        <p className="mt-0.5 font-mono text-[10px] text-muted">
-                                          {timeAgo(item.timeISO)} · {WIB_FORMAT.format(new Date(item.timeISO))} WIB
-                                        </p>
-                                      )}
-                                    </li>
-                                  ))}
-                                </ul>
-                              ) : (
-                                <p className="text-xs text-muted">
-                                  {activity[result.platform]!.data!.note ?? "No recent public activity."}
-                                </p>
-                              )}
-                            </div>
-                          )}
-                        </>
-                      ) : (
-                        <a
-                          href={activityUrl(result)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-ink"
-                        >
-                          <Activity size={14} className="text-accent" />
-                          Activity on {result.platform}
-                          <ExternalLink size={12} />
-                        </a>
+                        </div>
                       )}
                     </div>
                   )}
@@ -487,6 +655,16 @@ export default function OsintWorkspace({
             })}
           </section>
         </>
+      )}
+
+      {username && (
+        <section aria-label="Google dorks" className="flex flex-col gap-4 border-t border-line pt-6">
+          <h2 className="flex items-center gap-2 font-display text-lg font-bold tracking-tight text-ink">
+            <FileSearch size={18} className="text-accent" />
+            Google Dorks
+          </h2>
+          {phone ? <PhoneDorks phone={phone} /> : <DorksPanel username={username} />}
+        </section>
       )}
     </div>
   );

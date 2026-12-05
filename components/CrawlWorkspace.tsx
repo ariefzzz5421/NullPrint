@@ -10,6 +10,7 @@ import {
   Loader2,
   ScanSearch,
   Wrench,
+  ExternalLink,
 } from "lucide-react";
 import TechLogo from "@/components/TechLogo";
 import type {
@@ -449,6 +450,9 @@ export default function CrawlWorkspace() {
                       <th className="pr-3 pb-2 font-medium">URL</th>
                       <th className="pr-3 pb-2 font-medium">Status</th>
                       <th className="pb-2 font-medium">Title</th>
+                      <th className="pb-2 pl-2 font-medium">
+                        <span className="sr-only">Open</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -470,6 +474,18 @@ export default function CrawlWorkspace() {
                         <td className="py-1.5 pr-3">{statusChip(page.status)}</td>
                         <td className="max-w-[260px] truncate py-1.5 text-ink">
                           {page.title ?? <span className="text-muted">—</span>}
+                        </td>
+                        <td className="py-1.5 pl-2 text-right">
+                          <a
+                            href={page.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open ${page.url}`}
+                            title="Open page"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-line bg-paper text-muted transition-colors hover:border-accent hover:text-accent"
+                          >
+                            <ExternalLink size={12} />
+                          </a>
                         </td>
                       </tr>
                     ))}
@@ -502,9 +518,19 @@ export default function CrawlWorkspace() {
                     {result.links.externalHosts.map((host) => (
                       <span
                         key={host}
-                        className="inline-flex rounded-full border border-line bg-paper px-2.5 py-1 font-mono text-[11px] text-muted"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper py-1 pr-1 pl-2.5 font-mono text-[11px] text-muted"
                       >
                         {host}
+                        <a
+                          href={`https://${host}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Open ${host}`}
+                          title={`Open ${host}`}
+                          className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-line bg-card text-muted transition-colors hover:border-accent hover:text-accent"
+                        >
+                          <ExternalLink size={10} />
+                        </a>
                       </span>
                     ))}
                   </div>

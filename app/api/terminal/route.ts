@@ -849,17 +849,54 @@ function detectCrawlTech(
   }
 
   /* Language runtimes from headers */
-  const php = (poweredRaw.match(/php\/([0-9.]+)/i) ?? serverRaw.match(/php\/([0-9.]+)/i));
-  if (php) add("PHP", php[1], "Language", "X-Powered-By header");
+  const phpPowered = poweredRaw.match(/php\/([0-9.]+)/i);
+  const php = phpPowered ?? serverRaw.match(/php\/([0-9.]+)/i);
+  if (php) {
+    add("PHP", php[1], "Language", phpPowered ? "X-Powered-By header" : "Server header");
+  }
   const aspNetVersion = headers.get("x-aspnet-version");
   if (aspNetVersion || powered.includes("asp.net")) {
     add("ASP.NET", aspNetVersion, "Framework", aspNetVersion ? "X-AspNet-Version header" : "X-Powered-By header");
   }
   if (powered.includes("express")) {
     add("Express", null, "Framework", "X-Powered-By header");
+    add("Node.js", null, "Language", "Express stack");
   }
   if (powered.includes("next.js")) {
     add("Next.js", null, "Framework", "X-Powered-By header");
+  }
+  if (powered.includes("phusion passenger")) {
+    add("Ruby on Rails", null, "Framework", "X-Powered-By header (Phusion Passenger)");
+    add("Ruby", null, "Language", "Rails stack");
+  }
+  if (server.includes("werkzeug") || powered.includes("werkzeug")) {
+    add("Python", null, "Language", "Werkzeug server");
+  }
+  const actix = serverRaw.match(/actix-web\/([0-9.]+)/i);
+  if (actix) {
+    add("Rust", null, "Language", "actix-web server");
+    add("Actix Web", actix[1], "Framework", "Server header");
+  }
+
+  /* Cookie-based stack fingerprints (names only — values are never read).
+     Header evidence above runs first, so a versioned entry wins the
+     dedupe over a cookie-only entry for the same stack. */
+  const cookieLower = cookieNames.map((n) => n.toLowerCase());
+  if (cookieLower.includes("phpsessid")) {
+    add("PHP", null, "Language", "PHPSESSID cookie");
+  }
+  if (
+    cookieLower.some((n) => n.includes("laravel")) ||
+    cookieLower.includes("xsrf-token")
+  ) {
+    add("Laravel", null, "Framework", "Laravel session cookie");
+  }
+  if (cookieLower.includes("jsessionid")) {
+    add("Java", null, "Language", "JSESSIONID cookie");
+  }
+  if (cookieLower.includes("csrftoken")) {
+    add("Django", null, "Framework", "csrftoken cookie");
+    add("Python", null, "Language", "Django stack");
   }
 
   /* CMS + e-commerce platforms */
@@ -975,11 +1012,25 @@ function detectCrawlTech(
   if (lower.includes("csrfmiddlewaretoken") || cookieNames.includes("csrftoken")) {
     add("Django", null, "Framework", "Django CSRF token markers");
   }
+  const hasTurboMarkers =
+    lower.includes("turbolinks") || lower.includes("data-turbo");
+  const hasCsrfMeta = /<meta[^>]+name=["']csrf-token["']/i.test(html);
+  const hasRailsSessionCookie = cookieNames.some(
+    (n) => n.toLowerCase() === "_session_id",
+  );
   if (
-    (lower.includes("turbolinks") || lower.includes("data-turbo")) &&
-    html.match(/<meta[^>]+name=["']csrf-token["']/i)
+    (hasTurboMarkers && hasCsrfMeta) ||
+    (hasRailsSessionCookie && (hasTurboMarkers || hasCsrfMeta))
   ) {
-    add("Ruby on Rails", null, "Framework", "Turbo / csrf-token meta markers");
+    add(
+      "Ruby on Rails",
+      null,
+      "Framework",
+      hasRailsSessionCookie
+        ? "_session_id cookie + Rails markers"
+        : "Turbo / csrf-token meta markers",
+    );
+    add("Ruby", null, "Language", "Rails stack");
   }
 
   /* JS / CSS libraries */

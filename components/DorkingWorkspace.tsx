@@ -1,8 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
-import { ArrowRight, Check, Copy, ExternalLink, FileSearch } from "lucide-react";
+import { Check, Copy, ExternalLink, FileSearch } from "lucide-react";
 import PlatformIcon from "@/components/PlatformIcon";
 
 interface DorkTemplate {
@@ -78,13 +77,13 @@ function DorkCard({
     >
       <div className="flex items-center gap-2.5">
         <PlatformIcon name={template.platform} slug={template.slug} size={template.featured ? 24 : 20} />
-        <h2
+        <h3
           className={`min-w-0 truncate font-display font-bold tracking-tight text-ink ${
             template.featured ? "text-xl" : "text-base"
           }`}
         >
           {template.platform}
-        </h2>
+        </h3>
         {template.featured && (
           <span className="ml-auto shrink-0 rounded-full bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-semibold tracking-widest text-accent uppercase">
             Featured
@@ -127,12 +126,16 @@ function DorkCard({
   );
 }
 
-export default function DorkingWorkspace({
-  initialUsername = "",
-}: {
-  initialUsername?: string;
-}) {
-  const [username, setUsername] = useState(() => normalizeUsername(initialUsername));
+/** Render every dork template for a literal value (e.g. a phone number — no @ added). */
+export function dorksForValue(value: string): string[] {
+  return TEMPLATES.map((t) => t.pattern.replace("{@u}", value).replace("{u}", value));
+}
+
+/**
+ * The dork generator panel — driven by the username from the OSINT page's
+ * shared input (the standalone /dorking page was merged into /osint).
+ */
+export function DorksPanel({ username }: { username: string }) {
   const [copiedAll, setCopiedAll] = useState(false);
 
   const queries = useMemo(
@@ -148,8 +151,8 @@ export default function DorkingWorkspace({
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 font-mono text-sm text-muted">
           <FileSearch size={16} className="shrink-0 text-accent" />
           <span>
@@ -157,49 +160,17 @@ export default function DorkingWorkspace({
             dorks
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onCopyAll}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-card px-3 text-xs font-medium text-muted transition-colors hover:text-ink"
-          >
-            {copiedAll ? <Check size={14} className="text-accent" /> : <Copy size={14} />}
-            {copiedAll ? "Copied" : "Copy all"}
-          </button>
-          <Link
-            href={username ? `/osint?u=${encodeURIComponent(username)}` : "/osint"}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-card px-3 text-xs font-medium text-muted transition-colors hover:text-ink"
-          >
-            Check footprint
-            <ArrowRight size={14} />
-          </Link>
-        </div>
-      </div>
-
-      <div>
-        <label
-          htmlFor="dork-username"
-          className="mb-2 block font-mono text-[11px] font-semibold tracking-[0.16em] text-muted uppercase"
+        <button
+          type="button"
+          onClick={onCopyAll}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-card px-3 text-xs font-medium text-muted transition-colors hover:text-ink"
         >
-          Username
-        </label>
-        <input
-          id="dork-username"
-          type="text"
-          value={username}
-          onChange={(event) => setUsername(normalizeUsername(event.target.value))}
-          placeholder="@username"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          className="h-14 w-full min-w-0 rounded-xl border border-line bg-card px-4 font-mono text-lg text-ink transition-shadow outline-none placeholder:text-muted/50 focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] sm:text-xl"
-        />
+          {copiedAll ? <Check size={14} className="text-accent" /> : <Copy size={14} />}
+          {copiedAll ? "Copied" : "Copy all"}
+        </button>
       </div>
 
-      <section
-        aria-label="Generated dorks"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
-      >
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {TEMPLATES.map((template, index) => (
           <DorkCard
             key={`${template.platform}-${index}`}
@@ -208,7 +179,7 @@ export default function DorkingWorkspace({
             isPlaceholder={!username}
           />
         ))}
-      </section>
+      </div>
     </div>
   );
 }

@@ -1096,8 +1096,13 @@ function classifySite(
       break;
     }
   }
-  if (lower.includes("viewtopic") || lower.includes("/forum")) {
+  if (lower.includes("viewtopic")) {
     hit("forum", 2, "forum thread links");
+  }
+  if (lower.includes("/forum")) {
+    // A lone link to a forum section is common on company/product sites —
+    // weak evidence on its own.
+    hit("forum", 1, "forum section link");
   }
 
   /* documentation */

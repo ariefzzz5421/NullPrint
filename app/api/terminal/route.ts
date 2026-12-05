@@ -1053,10 +1053,13 @@ function classifySite(
     /* keep empty */
   }
 
-  /* e-commerce */
-  for (const name of ["WooCommerce", "Shopify", "Magento"]) {
+  /* e-commerce — Shopify/Magento are store-only platforms (strong signal);
+     WooCommerce is a plugin that can ride on any WordPress site (weak alone,
+     it needs transactional signals below to win). */
+  for (const name of ["Shopify", "Magento"]) {
     if (techNames.has(name)) hit("e-commerce", 3, `${name} markers`);
   }
+  if (techNames.has("WooCommerce")) hit("e-commerce", 1, "WooCommerce markers");
   if (lower.includes("add to cart") || lower.includes("add-to-cart")) {
     hit("e-commerce", 2, "add-to-cart controls");
   }

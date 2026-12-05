@@ -6,6 +6,7 @@ import WindowsTerminal from "@/components/WindowsTerminal";
 import ScoreGauge from "@/components/ScoreGauge";
 import TechLogo from "@/components/TechLogo";
 import type {
+  CrawlResult,
   DnsResult,
   HeadersResult,
   ReconResult,
@@ -71,6 +72,7 @@ export default function ReconWorkspace() {
   const [headers, setHeaders] = useState<HeadersResult | null>(null);
   const [dns, setDns] = useState<DnsResult | null>(null);
   const [, setSsl] = useState<SslResult | null>(null);
+  const [, setCheck] = useState<CrawlResult | null>(null);
 
   const dnsRows: { type: string; value: string }[] = dns
     ? [
@@ -95,6 +97,7 @@ export default function ReconWorkspace() {
             onHeaders={setHeaders}
             onDns={setDns}
             onSsl={setSsl}
+            onCheck={setCheck}
           />
         </div>
 

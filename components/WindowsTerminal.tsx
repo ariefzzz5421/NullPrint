@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Minus, Plus, Square, X } from "lucide-react";
 import type {
+  CrawlResult,
   DnsResult,
   HeadersResult,
   ReconResult,
@@ -29,6 +30,7 @@ interface WindowsTerminalProps {
   onHeaders?: (result: HeadersResult) => void;
   onDns?: (result: DnsResult) => void;
   onSsl?: (result: SslResult) => void;
+  onCheck?: (result: CrawlResult) => void;
 }
 
 const TONE_CLASS: Record<Tone, string> = {
@@ -60,6 +62,8 @@ function helpLines(): Line[] {
     { text: "  headers <domain>  Audit HTTP security headers, score 0-100", tone: "plain" },
     { text: "  dns <domain>      DNS records: A, AAAA, MX, NS, TXT, CNAME", tone: "plain" },
     { text: "  ssl <domain>      Certificate issuer, subject, protocol, expiry", tone: "plain" },
+    { text: "  check <url>       Crawl a site: kind, tech + versions, language,", tone: "plain" },
+    { text: "                    internal pages and link profile", tone: "plain" },
     { text: "  clear             Clear the active session", tone: "plain" },
     { text: "", tone: "plain" },
     { text: "Examples", tone: "info" },
@@ -67,6 +71,7 @@ function helpLines(): Line[] {
     { text: "  headers example.com", tone: "muted" },
     { text: "  dns example.com", tone: "muted" },
     { text: "  ssl example.com", tone: "muted" },
+    { text: "  check https://example.com", tone: "muted" },
   ];
 }
 
@@ -208,7 +213,91 @@ function formatSsl(r: SslResult): Line[] {
   ];
 }
 
-const SCAN_COMMANDS = ["recon", "headers", "dns", "ssl"] as const;
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatCheck(r: CrawlResult): Line[] {
+  const o = r.overview;
+  const lines: Line[] = [
+    { text: `Target   ${o.inputUrl}`, tone: "info" },
+    { text: `Final    ${o.finalUrl}`, tone: "plain" },
+    {
+      text: `HTTP     ${o.httpStatus}`,
+      tone: o.httpStatus < 300 ? "ok" : o.httpStatus < 400 ? "warn" : "bad",
+    },
+    { text: `Time     ${o.responseMs} ms`, tone: "plain" },
+    { text: `Size     ${formatBytes(o.pageSizeBytes)}`, tone: "plain" },
+  ];
+  if (o.contentType) {
+    lines.push({ text: `Type     ${o.contentType}`, tone: "plain" });
+  }
+  if (o.title) lines.push({ text: `Title    ${o.title}`, tone: "plain" });
+  if (o.description) {
+    lines.push({ text: `Desc     ${o.description}`, tone: "muted" });
+  }
+  if (o.pageLang) lines.push({ text: `Lang     ${o.pageLang}`, tone: "plain" });
+  if (o.generator) {
+    lines.push({ text: `Gen      ${o.generator}`, tone: "plain" });
+  }
+  lines.push({
+    text: `Files    robots.txt ${o.hasRobots ? "found" : "missing"} · sitemap.xml ${o.hasSitemap ? "found" : "missing"}`,
+    tone: "plain",
+  });
+  lines.push({ text: "", tone: "plain" });
+  lines.push({ text: `Site kind  ${r.siteKind.kind}`, tone: "info" });
+  for (const signal of r.siteKind.signals) {
+    lines.push({ text: `  - ${signal}`, tone: "muted" });
+  }
+  lines.push({ text: "", tone: "plain" });
+  lines.push({ text: "Technologies", tone: "info" });
+  if (r.technologies.length) {
+    let lastCategory = "";
+    for (const t of r.technologies) {
+      if (t.category !== lastCategory) {
+        lines.push({ text: ` ${t.category}`, tone: "info" });
+        lastCategory = t.category;
+      }
+      lines.push({
+        text: `  ${t.name}${t.version ? ` ${t.version}` : ""} — ${t.evidence}`,
+        tone: "plain",
+      });
+    }
+  } else {
+    lines.push({ text: "  none detected", tone: "muted" });
+  }
+  lines.push({ text: "", tone: "plain" });
+  lines.push({ text: `Pages crawled (${r.pages.length})`, tone: "info" });
+  for (const p of r.pages) {
+    lines.push({
+      text: `  ${p.status === null ? "failed" : p.status}  ${p.url}${p.title ? ` — ${p.title}` : ""}`,
+      tone:
+        p.status === null
+          ? "bad"
+          : p.status < 300
+            ? "plain"
+            : p.status < 400
+              ? "warn"
+              : "muted",
+    });
+  }
+  lines.push({ text: "", tone: "plain" });
+  lines.push({
+    text: `Links  ${r.links.internal} internal · ${r.links.external} external`,
+    tone: "info",
+  });
+  if (r.links.externalHosts.length) {
+    lines.push({
+      text: `  External hosts: ${r.links.externalHosts.join(", ")}`,
+      tone: "muted",
+    });
+  }
+  return lines;
+}
+
+const SCAN_COMMANDS = ["recon", "headers", "dns", "ssl", "check"] as const;
 type ScanCommand = (typeof SCAN_COMMANDS)[number];
 
 export default function WindowsTerminal({
@@ -216,6 +305,7 @@ export default function WindowsTerminal({
   onHeaders,
   onDns,
   onSsl,
+  onCheck,
 }: WindowsTerminalProps) {
   const [sessions, setSessions] = useState<Session[]>([
     { id: 1, lines: bootLines(), history: [], running: false },
@@ -259,7 +349,11 @@ export default function WindowsTerminal({
       const res = await fetch("/api/terminal", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ command, domain }),
+        body: JSON.stringify(
+          command === "check"
+            ? { command, target: domain }
+            : { command, domain },
+        ),
       });
       const data: unknown = await res.json().catch(() => null);
       if (!res.ok) {
@@ -282,6 +376,10 @@ export default function WindowsTerminal({
         const result = data as DnsResult;
         appendLines(sessionId, formatDns(result));
         onDns?.(result);
+      } else if (command === "check") {
+        const result = data as CrawlResult;
+        appendLines(sessionId, formatCheck(result));
+        onCheck?.(result);
       } else {
         const result = data as SslResult;
         appendLines(sessionId, formatSsl(result));
@@ -336,7 +434,10 @@ export default function WindowsTerminal({
       if (!arg) {
         appendLines(session.id, [
           {
-            text: `Usage: ${cmd} <domain> — e.g. ${cmd} example.com`,
+            text:
+              cmd === "check"
+                ? "Usage: check <url> — e.g. check https://example.com"
+                : `Usage: ${cmd} <domain> — e.g. ${cmd} example.com`,
             tone: "warn",
           },
         ]);

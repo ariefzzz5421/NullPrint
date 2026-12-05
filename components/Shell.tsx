@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   ClipboardCheck,
   FileSearch,
+  Globe,
   Menu,
   ScanSearch,
   ShieldAlert,
@@ -22,6 +23,7 @@ const NAV_GROUPS = [
     label: "Workspace",
     items: [
       { href: "/", label: "Recon Workspace", icon: Terminal },
+      { href: "/crawl", label: "Site Crawl", icon: Globe },
       { href: "/scope", label: "Scope", icon: ClipboardCheck },
     ],
   },
@@ -40,6 +42,7 @@ const NAV_GROUPS = [
 
 function pageTitle(pathname: string): string {
   if (pathname === "/") return "Recon Workspace";
+  if (pathname.startsWith("/crawl")) return "Site Crawl";
   if (pathname.startsWith("/advisories/")) return "Advisory";
   if (pathname.startsWith("/advisories")) return "Advisories";
   if (pathname.startsWith("/scope")) return "Authorization & Rules of Engagement";

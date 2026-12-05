@@ -8,6 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
   return [
     { url: `${BASE_URL}/`, lastModified, changeFrequency: "weekly", priority: 1 },
+    { url: `${BASE_URL}/crawl`, lastModified, changeFrequency: "monthly", priority: 0.8 },
     { url: `${BASE_URL}/dorking`, lastModified, changeFrequency: "monthly", priority: 0.8 },
     { url: `${BASE_URL}/osint`, lastModified, changeFrequency: "monthly", priority: 0.8 },
     { url: `${BASE_URL}/advisories`, lastModified, changeFrequency: "weekly", priority: 0.8 },

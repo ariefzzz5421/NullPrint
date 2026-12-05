@@ -76,6 +76,67 @@ export interface SslResult {
   fingerprint256: string;
 }
 
+export type CrawlSiteKind =
+  | "e-commerce"
+  | "blog"
+  | "news"
+  | "company"
+  | "portfolio"
+  | "forum"
+  | "documentation"
+  | "landing"
+  | "web-app"
+  | "unknown";
+
+export type CrawlTechCategory =
+  | "CMS"
+  | "Framework"
+  | "Library"
+  | "Server"
+  | "Analytics"
+  | "Language"
+  | "E-commerce"
+  | "Other";
+
+export interface CrawlTechItem {
+  name: string;
+  version: string | null;
+  category: CrawlTechCategory;
+  evidence: string;
+}
+
+export interface CrawlOverview {
+  inputUrl: string;
+  finalUrl: string;
+  httpStatus: number;
+  responseMs: number;
+  pageSizeBytes: number;
+  contentType: string | null;
+  title: string | null;
+  description: string | null;
+  pageLang: string | null;
+  generator: string | null;
+  canonicalUrl: string | null;
+  hasRobots: boolean;
+  hasSitemap: boolean;
+  faviconUrl: string | null;
+}
+
+export interface CrawlPageEntry {
+  url: string;
+  status: number | null;
+  title: string | null;
+}
+
+export interface CrawlResult {
+  command: "check";
+  overview: CrawlOverview;
+  siteKind: { kind: CrawlSiteKind; signals: string[] };
+  technologies: CrawlTechItem[];
+  pages: CrawlPageEntry[];
+  links: { internal: number; external: number; externalHosts: string[] };
+}
+
 export interface ApiError {
   error: string;
 }

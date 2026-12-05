@@ -3,8 +3,10 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
+  Activity,
   ArrowRight,
   Check,
+  ChevronDown,
   Copy,
   ExternalLink,
   Loader2,
@@ -89,6 +91,59 @@ const STATUS_CHIP: Record<ProfileStatus, string> = {
   unknown: "text-warning ring-1 ring-warning/40",
 };
 
+interface ActivityItem {
+  text: string;
+  timeISO: string | null;
+  url: string | null;
+}
+
+interface ActivityData {
+  supported: boolean;
+  items: ActivityItem[];
+  note: string | null;
+}
+
+const FEED_PLATFORMS = new Set(["GitHub", "Dev.to", "Medium", "YouTube", "Reddit"]);
+
+/** Deep link to the platform's own activity surface (for platforms with no public feed). */
+function activityUrl(result: PlatformResult): string {
+  switch (result.platform) {
+    case "X":
+      return `${result.url}/with_replies`;
+    case "Twitch":
+      return `${result.url}/videos`;
+    case "SoundCloud":
+      return `${result.url}/tracks`;
+    case "Vimeo":
+      return `${result.url}/videos`;
+    default:
+      return result.url;
+  }
+}
+
+function timeAgo(iso: string): string {
+  const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (seconds < 90) return "just now";
+  const minutes = seconds / 60;
+  if (minutes < 90) return `${Math.round(minutes)}m ago`;
+  const hours = minutes / 60;
+  if (hours < 36) return `${Math.round(hours)}h ago`;
+  const days = hours / 24;
+  if (days < 45) return `${Math.round(days)}d ago`;
+  const months = days / 30;
+  if (months < 18) return `${Math.round(months)}mo ago`;
+  return `${Math.round(months / 12)}y ago`;
+}
+
+const WIB_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Jakarta",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
 const PLATFORM_COUNT = 16;
 
 export default function OsintWorkspace({
@@ -102,6 +157,9 @@ export default function OsintWorkspace({
   const [results, setResults] = useState<PlatformResult[] | null>(null);
   const [scannedFor, setScannedFor] = useState("");
   const [copied, setCopied] = useState(false);
+  const [activity, setActivity] = useState<
+    Record<string, { loading: boolean; open: boolean; data: ActivityData | null }>
+  >({});
 
   const counts = results
     ? {
@@ -135,12 +193,45 @@ export default function OsintWorkspace({
       }
       const payload = data as { username: string; results: PlatformResult[] };
       setResults(payload.results);
+      setActivity({});
       setScannedFor(payload.username);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Scan failed — try again.");
       setResults(null);
     } finally {
       setScanning(false);
+    }
+  }
+
+  async function toggleActivity(result: PlatformResult) {
+    const key = result.platform;
+    const existing = activity[key];
+    if (existing?.data) {
+      setActivity((prev) => ({ ...prev, [key]: { ...existing, open: !existing.open } }));
+      return;
+    }
+    setActivity((prev) => ({ ...prev, [key]: { loading: true, open: true, data: null } }));
+    try {
+      const response = await fetch("/api/osint/activity", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ platform: result.platform, username: scannedFor }),
+      });
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok || data === null || typeof data !== "object") throw new Error("failed");
+      setActivity((prev) => ({
+        ...prev,
+        [key]: { loading: false, open: true, data: data as ActivityData },
+      }));
+    } catch {
+      setActivity((prev) => ({
+        ...prev,
+        [key]: {
+          loading: false,
+          open: true,
+          data: { supported: true, items: [], note: "Activity lookup failed — try again." },
+        },
+      }));
     }
   }
 
@@ -317,6 +408,80 @@ export default function OsintWorkspace({
                       </span>
                     )}
                   </div>
+                  {result.status === "found" && (
+                    <div className="border-t border-line pt-3">
+                      {FEED_PLATFORMS.has(result.platform) ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => toggleActivity(result)}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-ink"
+                            aria-expanded={activity[result.platform]?.open ?? false}
+                          >
+                            <Activity size={14} className="text-accent" />
+                            Latest activity
+                            <ChevronDown
+                              size={14}
+                              className={`transition-transform ${activity[result.platform]?.open ? "rotate-180" : ""}`}
+                            />
+                          </button>
+                          {activity[result.platform]?.loading && (
+                            <p className="mt-2 flex items-center gap-2 font-mono text-xs text-muted" role="status">
+                              <Loader2 size={12} className="animate-spin text-accent" />
+                              Loading activity…
+                            </p>
+                          )}
+                          {activity[result.platform]?.open && activity[result.platform]?.data && (
+                            <div className="mt-2.5">
+                              {activity[result.platform]!.data!.items.length > 0 ? (
+                                <ul className="flex flex-col gap-2.5">
+                                  {activity[result.platform]!.data!.items.map((item, index) => (
+                                    <li key={index} className="min-w-0">
+                                      {item.url ? (
+                                        <a
+                                          href={item.url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="block truncate text-xs text-ink/90 hover:text-accent hover:underline hover:underline-offset-2"
+                                          title={item.text}
+                                        >
+                                          {item.text}
+                                        </a>
+                                      ) : (
+                                        <p className="truncate text-xs text-ink/90" title={item.text}>
+                                          {item.text}
+                                        </p>
+                                      )}
+                                      {item.timeISO && (
+                                        <p className="mt-0.5 font-mono text-[10px] text-muted">
+                                          {timeAgo(item.timeISO)} · {WIB_FORMAT.format(new Date(item.timeISO))} WIB
+                                        </p>
+                                      )}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="text-xs text-muted">
+                                  {activity[result.platform]!.data!.note ?? "No recent public activity."}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <a
+                          href={activityUrl(result)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-ink"
+                        >
+                          <Activity size={14} className="text-accent" />
+                          Activity on {result.platform}
+                          <ExternalLink size={12} />
+                        </a>
+                      )}
+                    </div>
+                  )}
                 </article>
               );
             })}

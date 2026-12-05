@@ -1,0 +1,12 @@
+# NullPrint
+
+NullPrint is a security reconnaissance and attack-surface analyzer. From a built-in terminal it scans domains for exposed attack surface — technology stack, HTTP security headers, DNS records and TLS posture — and pairs the findings with a curated advisory library, an authorization scope checklist, a Google-dork generator and a username footprint scanner for OSINT work. Site access is protected by a PIN gate.
+
+## Routes
+
+- / — Recon Workspace: terminal-driven domain reconnaissance (recon, headers, dns, ssl commands).
+- /advisories — Advisory library: hardening and vulnerability write-ups by category and severity.
+- /advisories/[slug] — Individual advisory detail: overview, detection and remediation.
+- /scope — Scope: authorization and rules-of-engagement checklist for engagements.
+- /dorking — Dorking: Google dork query generator for a username across platforms and the open web.
+- /osint — OSINT: username footprint scanner checking profile existence across 16 platforms.

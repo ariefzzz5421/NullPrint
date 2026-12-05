@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import Logo from "@/components/Logo";
 
 const STORAGE_KEY = "nullprint-splash-seen";
 
 export default function SplashScreen() {
+  const pathname = usePathname();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -21,7 +23,7 @@ export default function SplashScreen() {
           } catch {
             /* sessionStorage unavailable */
           }
-        }, 900);
+        }, 800);
       }
     } catch {
       /* sessionStorage unavailable */
@@ -30,6 +32,11 @@ export default function SplashScreen() {
       if (timer) window.clearTimeout(timer);
     };
   }, []);
+
+  // The PIN gate never shows the splash.
+  if (pathname === "/gate") {
+    return null;
+  }
 
   return (
     <AnimatePresence>

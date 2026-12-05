@@ -4,14 +4,38 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ClipboardCheck, Menu, ShieldAlert, Terminal, X } from "lucide-react";
+import {
+  ClipboardCheck,
+  FileSearch,
+  Menu,
+  ScanSearch,
+  ShieldAlert,
+  Terminal,
+  X,
+} from "lucide-react";
+import LockButton from "@/components/LockButton";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 
-const NAV = [
-  { href: "/", label: "Recon Workspace", icon: Terminal },
-  { href: "/advisories", label: "Advisories", icon: ShieldAlert },
-  { href: "/scope", label: "Scope", icon: ClipboardCheck },
+const NAV_GROUPS = [
+  {
+    label: "Workspace",
+    items: [
+      { href: "/", label: "Recon Workspace", icon: Terminal },
+      { href: "/scope", label: "Scope", icon: ClipboardCheck },
+    ],
+  },
+  {
+    label: "OSINT",
+    items: [
+      { href: "/dorking", label: "Dorking", icon: FileSearch },
+      { href: "/osint", label: "OSINT", icon: ScanSearch },
+    ],
+  },
+  {
+    label: "Intel",
+    items: [{ href: "/advisories", label: "Advisories", icon: ShieldAlert }],
+  },
 ] as const;
 
 function pageTitle(pathname: string): string {
@@ -19,43 +43,63 @@ function pageTitle(pathname: string): string {
   if (pathname.startsWith("/advisories/")) return "Advisory";
   if (pathname.startsWith("/advisories")) return "Advisories";
   if (pathname.startsWith("/scope")) return "Authorization & Rules of Engagement";
+  if (pathname.startsWith("/dorking")) return "Dorking";
+  if (pathname.startsWith("/osint")) return "OSINT Footprint";
   return "NullPrint";
 }
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Primary" className="flex flex-col gap-1">
-      {NAV.map(({ href, label, icon: Icon }) => {
-        const active =
-          href === "/"
-            ? pathname === "/"
-            : pathname === href || pathname.startsWith(`${href}/`);
-        return (
-          <Link
-            key={href}
-            href={href}
-            onClick={onNavigate}
-            aria-current={active ? "page" : undefined}
-            className={`relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${
-              active ? "text-ink" : "text-muted hover:text-ink"
-            }`}
-          >
-            {active && (
-              <motion.span
-                layoutId="shell-nav-pill"
-                className="absolute inset-0 rounded-lg bg-accent-soft ring-1 ring-accent/40"
-                transition={{ type: "spring", stiffness: 350, damping: 26 }}
-              />
-            )}
-            <Icon size={17} className="relative z-10 shrink-0" />
-            <span className="relative z-10 min-w-0 truncate font-medium">
-              {label}
-            </span>
-          </Link>
-        );
-      })}
+    <nav aria-label="Primary" className="flex flex-col">
+      {NAV_GROUPS.map((group) => (
+        <div key={group.label} className="mb-4 last:mb-0">
+          <p className="px-3 pb-1.5 font-mono text-[10px] font-semibold tracking-[0.16em] text-muted uppercase">
+            {group.label}
+          </p>
+          <div className="flex flex-col gap-1">
+            {group.items.map(({ href, label, icon: Icon }) => {
+              const active =
+                href === "/"
+                  ? pathname === "/"
+                  : pathname === href || pathname.startsWith(`${href}/`);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${
+                    active ? "text-ink" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="shell-nav-pill"
+                      className="absolute inset-0 rounded-lg bg-accent-soft ring-1 ring-accent/40"
+                      transition={{ type: "spring", stiffness: 350, damping: 26 }}
+                    />
+                  )}
+                  <Icon size={17} className="relative z-10 shrink-0" />
+                  <span className="relative z-10 min-w-0 truncate font-medium">
+                    {label}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </nav>
+  );
+}
+
+function SidebarFooter() {
+  return (
+    <div className="flex items-center gap-2 border-t border-line px-4 py-3">
+      <LockButton />
+      <ThemeToggle />
+    </div>
   );
 }
 
@@ -81,6 +125,11 @@ export default function Shell({ children }: { children: ReactNode }) {
     setDrawerOpen(false);
   }, [pathname]);
 
+  // The PIN gate renders bare — no sidebar, header, or drawer.
+  if (pathname === "/gate") {
+    return <>{children}</>;
+  }
+
   return (
     <div className="relative flex min-h-dvh w-full max-w-full overflow-x-clip bg-paper text-ink">
       {/* Ambient glow (GPU-only, decorative) */}
@@ -101,10 +150,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         <div className="min-w-0 flex-1 overflow-y-auto px-3 py-4">
           <NavList />
         </div>
-        <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
-          <span className="text-xs font-medium text-muted">Theme</span>
-          <ThemeToggle />
-        </div>
+        <SidebarFooter />
       </aside>
 
       {/* Mobile drawer */}
@@ -143,10 +189,7 @@ export default function Shell({ children }: { children: ReactNode }) {
               <div className="min-w-0 flex-1 overflow-y-auto px-3 py-4">
                 <NavList onNavigate={() => setDrawerOpen(false)} />
               </div>
-              <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
-                <span className="text-xs font-medium text-muted">Theme</span>
-                <ThemeToggle />
-              </div>
+              <SidebarFooter />
             </motion.aside>
           </>
         )}

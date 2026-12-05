@@ -15,11 +15,47 @@ import { normalizeUsername } from "@/components/DorkingWorkspace";
 
 type ProfileStatus = "found" | "not_found" | "unknown";
 
+interface ProfilePreview {
+  name: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+  stats: string | null;
+}
+
 interface PlatformResult {
   platform: string;
   url: string;
   status: ProfileStatus;
   httpStatus: number | null;
+  preview: ProfilePreview | null;
+}
+
+const STATUS_RANK: Record<ProfileStatus, number> = {
+  found: 0,
+  unknown: 1,
+  not_found: 2,
+};
+
+function sortResults(list: PlatformResult[]): PlatformResult[] {
+  return [...list].sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status]);
+}
+
+function Avatar({ src, platform }: { src: string; platform: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={`${platform} profile picture`}
+      width={44}
+      height={44}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="h-11 w-11 shrink-0 rounded-full object-cover ring-1 ring-line"
+    />
+  );
 }
 
 const PLATFORM_SLUGS: Record<string, string> = {
@@ -110,7 +146,7 @@ export default function OsintWorkspace({
 
   async function onCopyResults() {
     if (!results) return;
-    const text = results
+    const text = sortResults(results)
       .map((r) => `${r.platform} — ${STATUS_LABEL[r.status]} — ${r.url}`)
       .join("\n");
     try {
@@ -214,7 +250,7 @@ export default function OsintWorkspace({
             aria-label="Platform results"
             className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
           >
-            {results.map((result) => {
+            {sortResults(results).map((result) => {
               const openable = result.status !== "not_found";
               return (
                 <article
@@ -236,6 +272,30 @@ export default function OsintWorkspace({
                       {STATUS_LABEL[result.status]}
                     </span>
                   </div>
+                  {result.preview && (
+                    <div className="flex min-w-0 items-start gap-3">
+                      {result.preview.avatarUrl && (
+                        <Avatar src={result.preview.avatarUrl} platform={result.platform} />
+                      )}
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        {result.preview.name && (
+                          <p className="truncate text-sm font-semibold text-ink">
+                            {result.preview.name}
+                          </p>
+                        )}
+                        {result.preview.bio && (
+                          <p className="line-clamp-2 text-xs leading-relaxed text-muted">
+                            {result.preview.bio}
+                          </p>
+                        )}
+                        {result.preview.stats && (
+                          <p className="font-mono text-[11px] text-muted">
+                            {result.preview.stats}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
                   <p className="min-w-0 font-mono text-xs break-all text-muted">
                     {result.url}
                   </p>

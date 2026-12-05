@@ -20,11 +20,19 @@ interface PlatformCheck {
   soft404Markers?: string[];
 }
 
+interface ProfilePreview {
+  name: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+  stats: string | null;
+}
+
 interface PlatformResult {
   platform: string;
   url: string;
   status: ProfileStatus;
   httpStatus: number | null;
+  preview: ProfilePreview | null;
 }
 
 const PLATFORMS: PlatformCheck[] = [
@@ -54,6 +62,72 @@ const PLATFORMS: PlatformCheck[] = [
   { platform: "Vimeo", template: "https://vimeo.com/{u}" },
 ];
 
+
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;|&#x27;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .trim();
+}
+
+/** Extract an Open Graph meta value, tolerating either attribute order. */
+function ogValue(body: string, property: string): string | null {
+  const patterns = [
+    new RegExp(`<meta[^>]+property=["']${property}["'][^>]+content=["']([^"']*)["']`, "i"),
+    new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+property=["']${property}["']`, "i"),
+  ];
+  for (const pattern of patterns) {
+    const match = body.match(pattern);
+    if (match?.[1]) return decodeEntities(match[1]);
+  }
+  return null;
+}
+
+function cleanTitle(raw: string | null): string | null {
+  if (!raw) return null;
+  const cut = raw.split(/\s+[•|]\s+/)[0]?.trim();
+  return cut ? cut.slice(0, 80) : null;
+}
+
+function ogPreview(body: string): ProfilePreview | null {
+  const name = cleanTitle(ogValue(body, "og:title"));
+  const bioRaw = ogValue(body, "og:description");
+  const bio = bioRaw ? bioRaw.slice(0, 180) : null;
+  const avatarUrl = ogValue(body, "og:image");
+  if (!name && !bio && !avatarUrl) return null;
+  return { name, bio, avatarUrl, stats: null };
+}
+
+async function githubPreview(username: string): Promise<ProfilePreview | null> {
+  try {
+    const response = await fetch(`https://api.github.com/users/${encodeURIComponent(username)}`, {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      headers: { "User-Agent": DESKTOP_USER_AGENT, Accept: "application/vnd.github+json" },
+    });
+    if (!response.ok) return null;
+    const data: unknown = await response.json().catch(() => null);
+    if (data === null || typeof data !== "object") return null;
+    const record = data as Record<string, unknown>;
+    const str = (key: string) => (typeof record[key] === "string" ? (record[key] as string) : null);
+    const num = (key: string) => (typeof record[key] === "number" ? (record[key] as number) : null);
+    const followers = num("followers");
+    const repos = num("public_repos");
+    const stats =
+      followers !== null && repos !== null ? `${followers} followers · ${repos} repos` : null;
+    return {
+      name: str("name") ?? str("login"),
+      bio: str("bio"),
+      avatarUrl: str("avatar_url"),
+      stats,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Read at most BODY_CAP_BYTES of a response body, then cancel the stream. */
 async function readBodyCapped(response: Response): Promise<string> {
   if (!response.body) return "";
@@ -77,6 +151,7 @@ async function checkPlatform(
   username: string,
 ): Promise<PlatformResult> {
   const url = check.template.replace("{u}", encodeURIComponent(username));
+  const base = { platform: check.platform, url };
   try {
     const response = await fetch(url, {
       redirect: "follow",
@@ -91,24 +166,24 @@ async function checkPlatform(
     const httpStatus = response.status;
 
     if (httpStatus === 404) {
-      return { platform: check.platform, url, status: "not_found", httpStatus };
+      return { ...base, status: "not_found", httpStatus, preview: null };
     }
 
     if (httpStatus === 200) {
-      if (check.soft404Markers?.length) {
-        const body = await readBodyCapped(response);
-        if (check.soft404Markers.some((marker) => body.includes(marker))) {
-          return { platform: check.platform, url, status: "not_found", httpStatus };
-        }
-      } else {
-        await response.body?.cancel().catch(() => undefined);
+      const body = await readBodyCapped(response);
+      if (check.soft404Markers?.some((marker) => body.includes(marker))) {
+        return { ...base, status: "not_found", httpStatus, preview: null };
       }
-      return { platform: check.platform, url, status: "found", httpStatus };
+      let preview = ogPreview(body);
+      if (check.platform === "GitHub") {
+        preview = (await githubPreview(username)) ?? preview;
+      }
+      return { ...base, status: "found", httpStatus, preview };
     }
 
-    return { platform: check.platform, url, status: "unknown", httpStatus };
+    return { ...base, status: "unknown", httpStatus, preview: null };
   } catch {
-    return { platform: check.platform, url, status: "unknown", httpStatus: null };
+    return { ...base, status: "unknown", httpStatus: null, preview: null };
   }
 }
 
@@ -147,6 +222,7 @@ export async function POST(request: NextRequest) {
           url: PLATFORMS[index].template.replace("{u}", encodeURIComponent(username)),
           status: "unknown" as ProfileStatus,
           httpStatus: null,
+          preview: null,
         },
   );
 
